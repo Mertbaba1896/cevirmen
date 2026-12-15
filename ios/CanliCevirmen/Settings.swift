@@ -1,0 +1,69 @@
+import Foundation
+import Security
+
+enum MicSource: String, CaseIterable, Identifiable {
+    case phone, headset
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .phone: return "Telefonun mikrofonu (önerilen)"
+        case .headset: return "Kulaklığın mikrofonu"
+        }
+    }
+}
+
+/// Basit ayarlar (UserDefaults) + API anahtarı (Keychain, yalnızca bu cihaz).
+enum AppSettings {
+    private static let d = UserDefaults.standard
+
+    static var sourceLanguage: String {
+        get { d.string(forKey: "src") ?? Languages.auto }
+        set { d.set(newValue, forKey: "src") }
+    }
+    static var targetLanguage: String {
+        get { d.string(forKey: "dst") ?? "tr" }
+        set { d.set(newValue, forKey: "dst") }
+    }
+    static var micSource: MicSource {
+        get { MicSource(rawValue: d.string(forKey: "mic") ?? "") ?? .phone }
+        set { d.set(newValue.rawValue, forKey: "mic") }
+    }
+    static var speak: Bool {
+        get { d.object(forKey: "speak") as? Bool ?? true }
+        set { d.set(newValue, forKey: "speak") }
+    }
+
+    static var apiKey: String? { Keychain.get("gemini_api_key") }
+    static func saveApiKey(_ k: String) { Keychain.set("gemini_api_key", k) }
+    static func deleteApiKey() { Keychain.delete("gemini_api_key") }
+}
+
+enum Keychain {
+    private static func base(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "com.canlicevirmen.app",
+         kSecAttrAccount as String: account]
+    }
+
+    static func get(_ account: String) -> String? {
+        var q = base(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data, let s = String(data: data, encoding: .utf8), !s.isEmpty else { return nil }
+        return s
+    }
+
+    static func set(_ account: String, _ value: String) {
+        delete(account)
+        var q = base(account)
+        q[kSecValueData as String] = Data(value.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+    }
+
+    static func delete(_ account: String) {
+        SecItemDelete(base(account) as CFDictionary)
+    }
+}
