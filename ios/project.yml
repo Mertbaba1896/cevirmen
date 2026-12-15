@@ -11,6 +11,7 @@ settings:
 targets:
   CanliCevirmen:
     type: application
+    scheme: {}
     platform: iOS
     sources:
       - path: CanliCevirmen

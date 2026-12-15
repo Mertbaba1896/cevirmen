@@ -42,11 +42,11 @@ final class AudioIO {
             self?.queue.async { self?.restartAfterConfigChange() }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] n in
-            let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
             self?.queue.async { self?.handleRouteChange(reason) }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] n in
-            let type = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let type = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
             self?.queue.async { if type == .ended { self?.resumeAfterInterruption() } }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
@@ -55,7 +55,7 @@ final class AudioIO {
         route = Self.currentRoute()
     }
 
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+    deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
 
     // MARK: - Başlat / durdur
 
@@ -160,7 +160,7 @@ final class AudioIO {
         guard let out = AVAudioPCMBuffer(pcmFormat: micFormat, frameCapacity: capacity) else { return }
         var fed = false
         var error: NSError?
-        converter.convert(to: out, error: &error) { _, status in
+        _ = converter.convert(to: out, error: &error) { _, status in
             if fed { status.pointee = .noDataNow; return nil }
             fed = true
             status.pointee = .haveData
