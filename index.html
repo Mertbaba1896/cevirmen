@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Çevirmen">
+<meta name="theme-color" content="#1e5aa8">
+<title>Canlı Çevirmen</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#101318);--card:light-dark(#fff,#1b2028);--ink:light-dark(#14171c,#eef1f5);--mute:light-dark(#5b6472,#9aa4b2);--line:light-dark(#dfe3ea,#2b323d);--pri:#1e5aa8;--pri-ink:#fff;--red:#b3261e;--ok:#2e7d32;--warn:#c98a00;--warnbg:light-dark(#fbe3e0,#3a1c1a);--okbg:light-dark(#dde6fb,#1d2a40)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#app{height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 8px);max-width:720px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:4px 0 10px}
+h1{font-size:26px;font-weight:600;margin:0;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+.icon{background:none;border:0;width:44px;height:44px;border-radius:22px;display:grid;place-items:center}
+.icon svg{width:26px;height:26px;fill:currentColor}
+.langs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.lang{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.lang span{display:block;font-size:13px;color:var(--mute)}
+.lang select{width:100%;font-family:inherit;font-weight:600;font-size:17px;line-height:1.3;color:var(--ink);background:none;border:0;padding:2px 0;appearance:none;-webkit-appearance:none}
+.lang select:disabled{color:var(--mute)}
+.arrow{font-size:22px;color:var(--mute)}
+.banner{margin-top:10px;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:15px;background:var(--okbg)}
+.banner.off{background:var(--warnbg)}
+.banner svg{width:22px;height:22px;flex:none;fill:currentColor}
+.status{display:flex;align-items:center;gap:8px;margin:10px 2px 4px;font-size:15px}
+.dot{width:10px;height:10px;border-radius:5px;background:var(--mute);flex:none}
+.err{background:var(--warnbg);border-radius:14px;padding:12px;margin-top:6px;display:none}
+.err.show{display:block}
+.err .row{display:flex;justify-content:flex-end;gap:4px;margin-top:6px}
+.tb{background:none;border:0;color:var(--pri);font-weight:600;padding:10px 12px;min-height:44px;border-radius:10px}
+@media (prefers-color-scheme:dark){.tb{color:#9ec4ff}}
+#list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:8px -4px 0;padding:0 4px}
+.empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--mute);padding:0 20px}
+.item{background:var(--card);border-radius:14px;padding:12px;margin-bottom:8px;border:1px solid var(--line)}
+.orig{color:var(--mute);font-size:15px}
+.tr{font-size:19px;font-weight:600;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.tr.wait{font-weight:400;color:var(--mute);border-top:0}
+.bottom{display:grid;place-items:center;padding:14px 0 4px;position:relative}
+.ring{position:absolute;width:132px;height:132px;border-radius:50%;background:var(--pri);opacity:.18;transition:transform .12s}
+#go{position:relative;width:112px;height:112px;border-radius:50%;border:0;background:var(--pri);color:var(--pri-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:17px;gap:2px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+#go svg{width:40px;height:40px;fill:currentColor}
+.running #go,.running .ring{background:var(--red)}
+#go:focus-visible,.tb:focus-visible,.icon:focus-visible{outline:3px solid #7fb0ff;outline-offset:2px}
+dialog{border:0;border-radius:18px;padding:0;width:min(92vw,520px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:18px}
+.dlg h2{margin:0 0 10px;font-size:20px}
+.dlg label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.dlg input[type=password],.dlg input[type=text],.dlg select{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.dlg .chk{display:flex;gap:10px;align-items:center;margin-top:14px;color:var(--ink);font-size:16px}
+.dlg .chk input{width:22px;height:22px}
+.small{font-size:13px;color:var(--mute);margin-top:12px}
+.acts{display:flex;justify-content:flex-end;gap:4px;margin-top:12px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){.ring{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Canlı Çevirmen</h1>
+    <button class="icon" id="gear" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+  </header>
+
+  <div class="langs">
+    <label class="lang"><span>Karşı tarafın dili</span><select id="src"></select></label>
+    <div class="arrow" aria-hidden="true">→</div>
+    <label class="lang"><span>Benim dilim</span><select id="dst"></select></label>
+  </div>
+
+  <div class="banner" id="banner"></div>
+  <div class="status"><div class="dot" id="dot"></div><div id="statusText">Hazır</div></div>
+  <div class="err" id="err"><div id="errText"></div><div class="row"><button class="tb" id="errSettings">Ayarlar</button><button class="tb" id="errOk">Tamam</button></div></div>
+
+  <div id="list"><div class="empty" id="empty">Başlat'a basın ve telefonu konuşan kişiye doğru tutun.<br>Çeviriler burada ve kulaklığınızda belirecek.<br><br>Çeviri sürerken ekranı kilitlemeyin.</div></div>
+
+  <div class="bottom">
+    <div class="ring" id="ring"></div>
+    <button id="go" aria-label="Başlat">
+      <svg id="goIcon" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z"/></svg>
+      <span id="goText">Başlat</span>
+    </button>
+  </div>
+</div>
+
+<dialog id="settings">
+  <form class="dlg" method="dialog" id="settingsForm">
+    <h2>Ayarlar</h2>
+    <div id="keyState" style="font-weight:600"></div>
+    <label for="key">Gemini API anahtarı</label>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+    <div class="small">Ücretsiz anahtarı <b>aistudio.google.com/apikey</b> adresinden alın (kredi kartı gerekmez). Anahtar yalnızca bu telefonun tarayıcısında saklanır.</div>
+    <label for="mic">Mikrofon</label>
+    <select id="mic"><option value="">Telefonun mikrofonu (önerilen)</option></select>
+    <label class="chk"><input type="checkbox" id="speak"> Çeviriyi sesli oku (kulaklık takılıyken)</label>
+    <div class="small">Kulaklık yoksa bu kutuyu kapatın: hoparlörden çalan çeviri tekrar mikrofona girer. Kapalıyken çeviriler yalnızca ekranda görünür.</div>
+    <div class="small"><b>Gizlilik:</b> Ücretsiz katmanda Google, gönderilen sesi ürünlerini geliştirmek için kullanabilir. Gizli konuşmalarda kullanmayın; karşınızdakine çeviri uygulaması kullandığınızı söyleyin.</div>
+    <div class="small"><b>Ana ekrana ekleme:</b> Safari'de Paylaş düğmesi → "Ana Ekrana Ekle". Uygulama gibi açılır.</div>
+    <div class="acts">
+      <button type="button" class="tb" id="delKey">Anahtarı sil</button>
+      <button type="button" class="tb" id="closeSet">Kapat</button>
+      <button type="button" class="tb" id="saveSet">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+{
+const LANGS=[["tr", "Türkçe", "Turkish"], ["en", "İngilizce", "English"], ["de", "Almanca", "German"], ["fr", "Fransızca", "French"], ["es", "İspanyolca", "Spanish"], ["it", "İtalyanca", "Italian"], ["ru", "Rusça", "Russian"], ["ar", "Arapça", "Arabic"], ["fa", "Farsça", "Persian"], ["zh-Hans", "Çince (Basitleştirilmiş)", "Chinese (Simplified)"], ["zh-Hant", "Çince (Geleneksel)", "Chinese (Traditional)"], ["ja", "Japonca", "Japanese"], ["ko", "Korece", "Korean"], ["pt-BR", "Portekizce (Brezilya)", "Portuguese (Brazil)"], ["pt-PT", "Portekizce (Portekiz)", "Portuguese (Portugal)"], ["nl", "Felemenkçe", "Dutch"], ["pl", "Lehçe", "Polish"], ["uk", "Ukraynaca", "Ukrainian"], ["az", "Azerbaycanca", "Azerbaijani"], ["kk", "Kazakça", "Kazakh"], ["uz", "Özbekçe", "Uzbek"], ["el", "Yunanca", "Greek"], ["bg", "Bulgarca", "Bulgarian"], ["ro", "Rumence", "Romanian"], ["hu", "Macarca", "Hungarian"], ["cs", "Çekçe", "Czech"], ["sk", "Slovakça", "Slovak"], ["sl", "Slovence", "Slovenian"], ["hr", "Hırvatça", "Croatian"], ["sr", "Sırpça", "Serbian"], ["mk", "Makedonca", "Macedonian"], ["sq", "Arnavutça", "Albanian"], ["sv", "İsveççe", "Swedish"], ["no", "Norveççe", "Norwegian"], ["da", "Danca", "Danish"], ["fi", "Fince", "Finnish"], ["is", "İzlandaca", "Icelandic"], ["et", "Estonca", "Estonian"], ["lv", "Letonca", "Latvian"], ["lt", "Litvanca", "Lithuanian"], ["be", "Belarusça", "Belarusian"], ["ka", "Gürcüce", "Georgian"], ["hy", "Ermenice", "Armenian"], ["he", "İbranice", "Hebrew"], ["hi", "Hintçe", "Hindi"], ["ur", "Urduca", "Urdu"], ["bn", "Bengalce", "Bengali"], ["pa", "Pencapça", "Punjabi"], ["gu", "Gucaratça", "Gujarati"], ["mr", "Marathi", "Marathi"], ["ta", "Tamilce", "Tamil"], ["te", "Telugu", "Telugu"], ["kn", "Kannada", "Kannada"], ["ml", "Malayalam", "Malayalam"], ["si", "Seylanca", "Sinhala"], ["ne", "Nepalce", "Nepali"], ["sd", "Sindhi", "Sindhi"], ["th", "Tayca", "Thai"], ["vi", "Vietnamca", "Vietnamese"], ["id", "Endonezce", "Indonesian"], ["ms", "Malayca", "Malay"], ["fil", "Filipince", "Filipino"], ["jv", "Cava dili", "Javanese"], ["su", "Sunda dili", "Sundanese"], ["km", "Kmerce", "Khmer"], ["lo", "Laoca", "Lao"], ["my", "Birmanca", "Burmese"], ["mn", "Moğolca", "Mongolian"], ["sw", "Svahili", "Swahili"], ["am", "Amharca", "Amharic"], ["ha", "Hausa", "Hausa"], ["zu", "Zulu", "Zulu"], ["af", "Afrikaanca", "Afrikaans"], ["ak", "Akan", "Akan"], ["rw", "Kinyarwanda", "Kinyarwanda"], ["ca", "Katalanca", "Catalan"], ["eu", "Baskça", "Basque"], ["gl", "Galiçyaca", "Galician"]];
+const MODEL = 'gemini-4-live-translate';
+const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
+const AUTO = 'auto';
+
+// ---------------------------------------------------------------- ayarlar
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cc_' + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cc_' + k, v); } catch {} },
+  del(k) { try { localStorage.removeItem('cc_' + k); } catch {} },
+};
+const $ = (id) => document.getElementById(id);
+const nameOf = (c) => c === AUTO ? 'Otomatik algıla' : (byCode(c)?.[1] ?? c);
+function byCode(c) {
+  if (!c) return null;
+  const lc = c.toLowerCase();
+  return LANGS.find(l => l[0].toLowerCase() === lc) || LANGS.find(l => l[0].split('-')[0].toLowerCase() === lc.split('-')[0]);
+}
+const sameLang = (a, b) => !!a && !!b && a.split('-')[0].toLowerCase() === b.split('-')[0].toLowerCase();
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const srcSel = $('src'), dstSel = $('dst');
+srcSel.innerHTML = `<option value="${AUTO}">Otomatik algıla</option>` + LANGS.map(l => `<option value="${l[0]}">${esc(l[1])}</option>`).join('');
+dstSel.innerHTML = LANGS.map(l => `<option value="${l[0]}">${esc(l[1])}</option>`).join('');
+srcSel.value = store.get('src', AUTO);
+dstSel.value = store.get('dst', 'tr');
+srcSel.onchange = () => store.set('src', srcSel.value);
+dstSel.onchange = () => store.set('dst', dstSel.value);
+
+let speakOn = store.get('speak', '1') === '1';
+function renderBanner() {
+  const b = $('banner');
+  b.className = 'banner' + (speakOn ? '' : ' off');
+  b.innerHTML = speakOn
+    ? '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h2v-8H5v-1a7 7 0 0 1 14 0v1h-2v8h2a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z"/></svg><div>Kulaklığınızın takılı olduğundan emin olun — çeviri sesli okunacak</div>'
+    : '<svg viewBox="0 0 24 24"><path d="M3.3 2 2 3.3l3.3 3.3A9 9 0 0 0 3 12v7a2 2 0 0 0 2 2h2v-8H5v-1c0-1.3.4-2.6 1-3.6l11 11V21h2v-.1L20.7 22 22 20.7zM12 5a7 7 0 0 1 7 7v1h-2v2.2l4 4V12A9 9 0 0 0 8.1 4l1.5 1.5A7 7 0 0 1 12 5z"/></svg><div>Sesli okuma kapalı — çeviriler yalnızca ekranda</div>';
+}
+renderBanner();
+
+// ---------------------------------------------------------------- ayarlar penceresi
+const dlg = $('settings');
+function openSettings() {
+  const has = !!store.get('key', '');
+  $('keyState').textContent = has ? 'API anahtarı kayıtlı.' : 'API anahtarı girilmemiş.';
+  $('key').value = '';
+  $('key').placeholder = has ? 'Değiştirmek için yeni anahtar' : 'AIza…';
+  $('speak').checked = speakOn;
+  $('delKey').style.display = has ? '' : 'none';
+  fillMics();
+  dlg.showModal();
+}
+$('gear').onclick = openSettings;
+$('closeSet').onclick = () => dlg.close();
+$('delKey').onclick = () => { store.del('key'); openSettings(); };
+$('saveSet').onclick = () => {
+  const k = $('key').value.trim();
+  if (k) store.set('key', k);
+  speakOn = $('speak').checked; store.set('speak', speakOn ? '1' : '0');
+  store.set('mic', $('mic').value);
+  renderBanner();
+  dlg.close();
+};
+async function fillMics() {
+  const sel = $('mic'), cur = store.get('mic', '');
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId);
+    sel.innerHTML = '<option value="">Telefonun mikrofonu (önerilen)</option>' +
+      devs.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Mikrofon')}</option>`).join('');
+    sel.value = devs.some(d => d.deviceId === cur) ? cur : '';
+  } catch {}
+}
+
+// ---------------------------------------------------------------- arayüz durumu
+let running = false;
+function setStatus(text, color) { $('statusText').textContent = text; $('dot').style.background = color || 'var(--mute)'; }
+function showError(msg, keyRelated) {
+  $('errText').textContent = msg;
+  $('errSettings').style.display = keyRelated ? '' : 'none';
+  $('err').classList.add('show');
+}
+$('errOk').onclick = () => $('err').classList.remove('show');
+$('errSettings').onclick = () => { $('err').classList.remove('show'); openSettings(); };
+function setRunning(r) {
+  running = r;
+  document.body.classList.toggle('running', r);
+  $('goText').textContent = r ? 'Durdur' : 'Başlat';
+  $('go').setAttribute('aria-label', r ? 'Durdur' : 'Başlat');
+  $('goIcon').innerHTML = r ? '<path d="M6 6h12v12H6z"/>' : '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z"/>';
+  srcSel.disabled = dstSel.disabled = r;
+  if (!r) $('ring').style.transform = 'scale(1)';
+}
+
+// ---------------------------------------------------------------- metin listesi (orijinal ↔ çeviri)
+let entries = [], nextId = 1, inputId = -1, outputId = -1, lastOutputAt = 0, inputCloseTimer = 0;
+const find = (id) => entries.find(e => e.id === id);
+let renderQueued = false;
+function render() {
+  if (renderQueued) return; renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    const list = $('list');
+    const vis = entries.filter(e => e.orig.trim() || e.tr.trim());
+    if (!vis.length) { list.innerHTML = $('empty') ? list.innerHTML : ''; return; }
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+    list.innerHTML = vis.map(e =>
+      `<div class="item">${e.orig.trim() ? `<div class="orig">${e.lang ? '[' + esc(nameOf(e.lang)) + '] ' : ''}${esc(e.orig.trim())}</div>` : ''}` +
+      (e.tr.trim() ? `<div class="tr">${esc(e.tr.trim())}</div>` : `<div class="tr wait">…</div>`) + `</div>`).join('');
+    if (nearBottom || vis.length <= 2) list.scrollTop = list.scrollHeight;
+  });
+}
+function markInputFinished() { const e = find(inputId); if (e) e.inFin = true; inputId = -1; }
+function onInputText(text, finished, lang) {
+  if (lang && sameLang(lang, dstSel.value)) { if (finished) markInputFinished(); return; }
+  if (text) {
+    const cur = find(inputId);
+    if (!cur || cur.inFin) {
+      const e = { id: nextId++, orig: text.replace(/^\s+/, ''), tr: '', lang, inFin: false, outFin: false };
+      entries.push(e); inputId = e.id; if (outputId < 0) outputId = e.id;
+      if (entries.length > 100) entries.shift();
+    } else { cur.orig += text; if (lang) cur.lang = lang; }
+  }
+  if (finished) markInputFinished();
+  render();
+}
+function onOutputText(text, finished) {
+  const now = performance.now();
+  if (text) {
+    let cur = find(outputId);
+    if (cur && cur.tr && (cur.outFin || (cur.inFin && now - lastOutputAt > 1500))) {
+      cur.outFin = true; const prev = cur.id; cur = entries.find(e => e.id > prev);
+    }
+    if (!cur) {
+      cur = entries.length && !entries[entries.length - 1].outFin ? entries[entries.length - 1] : null;
+      if (!cur) { cur = { id: nextId++, orig: '', tr: '', inFin: true, outFin: false }; entries.push(cur); }
+    }
+    outputId = cur.id; cur.tr = (cur.tr + text).replace(/^\s+/, ''); lastOutputAt = now;
+  }
+  if (finished) { const e = find(outputId); if (e) e.outFin = true; }
+  render();
+}
+function onTurnComplete() {
+  const e = find(outputId);
+  if (e) { e.inFin = true; e.outFin = !!e.tr; }
+  if (inputId === outputId) inputId = -1;
+  render();
+}
+
+// ---------------------------------------------------------------- VAD (Android sürümüyle aynı)
+const FRAME = 320, FRAME_MS = 20, PACKET = 5;
+const vad = {
+  floor: 300, speaking: false, above: 0, silentMs: 0, pre: [], level: 0,
+  reset() { this.speaking = false; this.above = 0; this.silentMs = 0; this.pre = []; },
+  process(f, factor) {
+    let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i];
+    const rms = Math.sqrt(s / f.length);
+    this.level = Math.min(1, rms / 6000);
+    if (!this.speaking) {
+      const th = Math.max(this.floor * 3, 250) * factor;
+      if (rms > th) this.above++; else { this.above = 0; this.floor = .95 * this.floor + .05 * Math.max(rms, 50); }
+      this.pre.push(f); if (this.pre.length > 15) this.pre.shift();
+      if (this.above >= 3) { this.speaking = true; this.silentMs = 0; this.above = 0; const p = this.pre; this.pre = []; return { t: 'start', pre: p }; }
+      return { t: 'silence' };
+    }
+    const th = Math.max(this.floor * 2, 200);
+    this.silentMs = rms < th ? this.silentMs + FRAME_MS : 0;
+    if (this.silentMs >= 700) { this.speaking = false; this.silentMs = 0; return { t: 'end' }; }
+    return { t: 'speech' };
+  },
+};
+
+// ---------------------------------------------------------------- ses (mikrofon + oynatma)
+const WORKLET = `
+class Cap extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.acc = 0; this.cnt = 0; this.buf = new Int16Array(${FRAME}); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.acc += ch[i]; this.cnt++; this.pos += 1;
+      if (this.pos >= this.ratio) {
+        this.pos -= this.ratio;
+        const v = Math.max(-1, Math.min(1, this.acc / this.cnt));
+        this.acc = 0; this.cnt = 0;
+        this.buf[this.n++] = v * 32767;
+        if (this.n === ${FRAME}) { this.port.postMessage(this.buf, [this.buf.buffer]); this.buf = new Int16Array(${FRAME}); this.n = 0; }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('cap', Cap);`;
+
+let ctx = null, stream = null, capNode = null, srcNode = null, playHead = 0;
+const sources = new Set();
+const playbackActive = () => ctx && ctx.currentTime < playHead + 0.3;
+
+async function startAudio() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  const micId = store.get('mic', '');
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  if (micId) audio.deviceId = { exact: micId };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio });
+  } catch (e) {
+    if (micId && e.name === 'OverconstrainedError') { store.del('mic'); delete audio.deviceId; stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+    else throw e;
+  }
+  // Kayıtlı seçim yoksa telefonun kendi mikrofonunu tercih et (Bluetooth arama moduna geçmesin)
+  if (!micId) {
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+      const builtIn = devs.find(d => /iphone|ipad|dahili|built-in|internal/i.test(d.label));
+      const curId = stream.getAudioTracks()[0]?.getSettings().deviceId;
+      if (builtIn && builtIn.deviceId && builtIn.deviceId !== curId) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: builtIn.deviceId } } });
+      }
+    } catch {}
+  }
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+  await ctx.audioWorklet.addModule(url);
+  srcNode = ctx.createMediaStreamSource(stream);
+  capNode = new AudioWorkletNode(ctx, 'cap');
+  capNode.port.onmessage = (ev) => onFrame(ev.data);
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  srcNode.connect(capNode); capNode.connect(mute); mute.connect(ctx.destination);
+  playHead = 0;
+}
+function stopAudio() {
+  sources.forEach(s => { try { s.stop(); } catch {} }); sources.clear();
+  try { capNode && capNode.disconnect(); srcNode && srcNode.disconnect(); } catch {}
+  stream && stream.getTracks().forEach(t => t.stop());
+  ctx && ctx.close().catch(() => {});
+  ctx = stream = capNode = srcNode = null;
+}
+function playPcm24(b64) {
+  if (!speakOn || !ctx) return;
+  const bin = atob(b64), n = bin.length >> 1;
+  const f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; f[i] = v / 32768; }
+  const buf = ctx.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
+  const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+  const t = Math.max(ctx.currentTime + 0.04, playHead);
+  s.start(t); playHead = t + buf.duration;
+  sources.add(s); s.onended = () => sources.delete(s);
+}
+function b64Frames(frames) {
+  const total = frames.reduce((a, f) => a + f.length, 0);
+  const out = new Int16Array(total); let o = 0;
+  for (const f of frames) { out.set(f, o); o += f.length; }
+  const bytes = new Uint8Array(out.buffer); let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+// ---------------------------------------------------------------- Gemini Live oturumu
+let active = null, replacement = null, attempt = 0, reconnectTimer = 0, lastSentAt = 0, frameCount = 0;
+let packet = [], backlog = [];
+
+function wsUrl(key) {
+  // Yalnızca yerel test için: ?test-ws=ws://localhost:PORT
+  const t = new URLSearchParams(location.search).get('test-ws');
+  if (t && /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(t)) return t;
+  return WS_URL + encodeURIComponent(key);
+}
+
+function openSession(asReplacement) {
+  const key = store.get('key', '');
+  if (!key && !new URLSearchParams(location.search).get('test-ws')) { stop(); showError('API anahtarı girilmemiş. Ayarlar\'dan ekleyin.', true); return; }
+  if (!navigator.onLine) { setStatus('İnternet bağlantısı yok — gelince otomatik devam edecek', 'var(--red)'); return; }
+  if (!asReplacement) setStatus('Bağlanıyor…', 'var(--warn)');
+  const ws = new WebSocket(wsUrl(key));
+  ws.binaryType = 'arraybuffer';
+  const sess = { ws, ready: false, closedByUs: false };
+  if (asReplacement) replacement = sess; else active = sess;
+  const src = srcSel.value, dst = dstSel.value;
+  ws.onopen = () => {
+    const setup = {
+      model: 'models/' + MODEL,
+      inputAudioTranscription: {}, outputAudioTranscription: {},
+      generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: dst, echoTargetLanguage: false } },
+    };
+    if (src !== AUTO) setup.systemInstruction = { parts: [{ text: `The speaker is talking in ${byCode(src)?.[2] ?? src} in a face-to-face conversation. Translate what they say into natural, conversational ${byCode(dst)?.[2] ?? dst}.` }] };
+    ws.send(JSON.stringify({ setup }));
+  };
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch { return; }
+    if (msg.setupComplete) return onReady(sess);
+    if (msg.goAway && sess === active && !replacement) openSession(true);
+    const sc = msg.serverContent; if (!sc) return;
+    if (sc.inputTranscription) onInputText(sc.inputTranscription.text || '', !!sc.inputTranscription.finished, sc.inputTranscription.languageCode);
+    for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) playPcm24(p.inlineData.data);
+    if (sc.outputTranscription) onOutputText(sc.outputTranscription.text || '', !!sc.outputTranscription.finished);
+    if (sc.turnComplete) onTurnComplete();
+  };
+  ws.onclose = (ev) => onClosed(sess, ev.code, ev.reason || '');
+  ws.onerror = () => {};
+}
+
+function onReady(sess) {
+  if (!running) { sess.closedByUs = true; sess.ws.close(1000); return; }
+  if (sess === replacement) {
+    const old = active; active = sess; replacement = null;
+    setTimeout(() => { if (old) { old.closedByUs = true; old.ws.close(1000); } }, 4000);
+  }
+  if (sess !== active) return;
+  sess.ready = true; attempt = 0; lastSentAt = performance.now();
+  setStatus(vad.speaking ? 'Konuşma algılandı, çevriliyor…' : 'Dinliyor', 'var(--ok)');
+  if (backlog.length && vad.speaking) for (let i = 0; i < backlog.length; i += PACKET) sendAudio(backlog.slice(i, i + PACKET));
+  backlog = [];
+}
+
+function classify(code, reason) {
+  const r = reason.toLowerCase();
+  if (/api key|permission|unauthenticated|not valid|invalid.*key/.test(r)) return { fatal: true, msg: 'API anahtarı geçersiz: ' + reason };
+  if (/quota|resource_exhausted|rate/.test(r)) return { quota: true, msg: 'Ücretsiz kullanım sınırı aşıldı, biraz bekleniyor.' };
+  if (/not found|not supported/.test(r)) return { fatal: true, msg: 'Model veya ayar desteklenmiyor: ' + reason };
+  if (code === 1006 && attempt >= 2 && navigator.onLine) return { msg: 'Sunucuya ulaşılamıyor (anahtarı kontrol edin).' };
+  return { msg: 'Bağlantı koptu' + (reason ? ': ' + reason : '') };
+}
+
+function onClosed(sess, code, reason) {
+  sess.ready = false;
+  if (sess.closedByUs || !running) return;
+  const f = classify(code, reason);
+  if (sess === replacement) {
+    replacement = null;
+    if (f.fatal) { stop(); showError(f.msg, true); } else setTimeout(() => running && !replacement && openSession(true), 2000);
+    return;
+  }
+  if (sess !== active) return;
+  active = null;
+  if (f.fatal) { stop(); showError(f.msg, true); return; }
+  if (replacement?.ready) { active = replacement; replacement = null; return; }
+  scheduleReconnect(f);
+}
+
+function scheduleReconnect(f) {
+  clearTimeout(reconnectTimer);
+  if (!navigator.onLine) { setStatus('İnternet bağlantısı yok — gelince otomatik devam edecek', 'var(--red)'); return; }
+  const steps = [1, 2, 4, 8, 16, 30];
+  let base = steps[Math.min(attempt, steps.length - 1)];
+  if (f.quota) base = Math.max(20, base);
+  attempt++;
+  setStatus(`${f.msg} — ${base} sn içinde yeniden deneniyor (${attempt}. deneme)`, 'var(--warn)');
+  reconnectTimer = setTimeout(() => running && openSession(false), base * 1000 + Math.random() * 500);
+}
+
+addEventListener('online', () => {
+  if (running && !active?.ready) { clearTimeout(reconnectTimer); attempt = 0; if (active) { active.closedByUs = true; active.ws.close(); active = null; } openSession(false); }
+});
+addEventListener('offline', () => { if (running) setStatus('İnternet bağlantısı yok — gelince otomatik devam edecek', 'var(--red)'); });
+
+function sendAudio(frames) {
+  if (!active?.ready || !frames.length) return;
+  active.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: b64Frames(frames) } } }));
+  lastSentAt = performance.now();
+}
+function queueFrame(f) {
+  if (!active?.ready) { backlog.push(f); if (backlog.length > 150) backlog.shift(); return; }
+  packet.push(f); if (packet.length >= PACKET) { sendAudio(packet); packet = []; }
+}
+
+function onFrame(f) {
+  if (!running) return;
+  const ev = vad.process(f, playbackActive() ? 2.5 : 1);
+  if (ev.t === 'start') {
+    clearTimeout(inputCloseTimer);
+    ev.pre.forEach(queueFrame);
+    if (active?.ready) setStatus('Konuşma algılandı, çevriliyor…', 'var(--ok)');
+  } else if (ev.t === 'speech') queueFrame(f);
+  else if (ev.t === 'end') {
+    if (packet.length) { sendAudio(packet); packet = []; }
+    if (active?.ready) { active.ws.send('{"realtimeInput":{"audioStreamEnd":true}}'); setStatus('Dinliyor', 'var(--ok)'); }
+    else backlog = [];
+    clearTimeout(inputCloseTimer);
+    inputCloseTimer = setTimeout(() => { markInputFinished(); render(); }, 2500);
+  } else if (active?.ready && performance.now() - lastSentAt > 60000) {
+    // Sunucu 120 sn sessizlikte oturumu kapatır: ara sıra 100 ms boş ses gönder
+    sendAudio(Array.from({ length: PACKET }, () => new Int16Array(FRAME)));
+  }
+  if (++frameCount % 3 === 0) $('ring').style.transform = `scale(${1 + vad.level * 0.35})`;
+}
+
+// ---------------------------------------------------------------- ekranı açık tut
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && running) { keepAwake(); ctx && ctx.resume().catch(() => {}); }
+});
+
+// ---------------------------------------------------------------- başlat / durdur
+async function start() {
+  $('err').classList.remove('show');
+  if (!store.get('key', '') && !new URLSearchParams(location.search).get('test-ws')) { openSettings(); return; }
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    showError('Bu sayfa güvenli (https://) bir adresten açılmalı; aksi halde tarayıcı mikrofona izin vermez.'); return;
+  }
+  entries = []; nextId = 1; inputId = outputId = -1; render();
+  $('list').innerHTML = '';
+  setRunning(true);
+  setStatus('Mikrofon açılıyor…', 'var(--warn)');
+  try {
+    await startAudio();
+  } catch (e) {
+    setRunning(false); stopAudio();
+    if (e.name === 'NotAllowedError') showError('Mikrofon izni verilmedi. iPhone: Ayarlar → Safari → Mikrofon → "İzin Ver" (ya da adres çubuğundaki "aA" → Web Sitesi Ayarları → Mikrofon). Sonra sayfayı yenileyin.');
+    else showError('Mikrofon açılamadı: ' + (e.message || e.name));
+    setStatus('Hazır'); return;
+  }
+  vad.reset(); packet = []; backlog = []; attempt = 0;
+  keepAwake();
+  openSession(false);
+}
+function stop() {
+  setRunning(false);
+  clearTimeout(reconnectTimer); clearTimeout(inputCloseTimer);
+  for (const s of [active, replacement]) if (s) { s.closedByUs = true; try { s.ws.close(1000); } catch {} }
+  active = replacement = null;
+  stopAudio();
+  try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+  setStatus('Hazır');
+}
+$('go').onclick = () => running ? stop() : start();
+}
+</script>
+</body>
+</html>
