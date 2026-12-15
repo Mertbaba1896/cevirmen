@@ -335,7 +335,9 @@ async function startAudio() {
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   await ctx.resume();
   let micId = store.get('mic', '');
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  // Yankı giderme kapalı: çeviri kulaklıktan çaldığı için gerekmez; açıkken iPhone sesi "görüşme" moduna
+  // alıp kulaklıktaki çeviri sesini boğuklaştırır ve uzaktaki konuşmacıyı bastırır.
+  const audio = { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
   if (micId === 'headset') {
     // Kulaklık mikrofonu: telefonun kendi mikrofonu olmayan ilk mikrofon
     let devs = [];
@@ -389,7 +391,9 @@ function playPcm24(b64) {
   for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; f[i] = v / 32768; }
   const buf = ctx.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
   const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
-  const t = Math.max(ctx.currentTime + 0.04, playHead);
+  // Ses parçaları internetten düzensiz aralıklarla gelir. Yeni bir konuşmaya (ya da araya giren
+  // bir boşluğa) 0,3 sn tampon ile başla, böylece parçalar arasında kesilme olmaz.
+  const t = playHead > ctx.currentTime + 0.02 ? playHead : ctx.currentTime + 0.3;
   s.start(t); playHead = t + buf.duration;
   sources.add(s); s.onended = () => sources.delete(s);
 }
@@ -511,20 +515,32 @@ function queueFrame(f) {
   packet.push(f); if (packet.length >= PACKET) { sendAudio(packet); packet = []; }
 }
 
+// Konuşma bittikten sonra 2,5 sn daha ses gönder: çeviri modeli birkaç saniye geriden gelir,
+// ses erken kesilirse cümlenin son kısmı çevrilmeden kalır.
+const TAIL_FRAMES = 125;
+let tailLeft = 0;
+function endUtterance() {
+  if (packet.length) { sendAudio(packet); packet = []; }
+  if (active?.ready) { active.ws.send('{"realtimeInput":{"audioStreamEnd":true}}'); setStatus('Dinliyor', 'var(--ok)'); }
+  else backlog = [];
+  clearTimeout(inputCloseTimer);
+  inputCloseTimer = setTimeout(() => { markInputFinished(); render(); }, 2500);
+}
 function onFrame(f) {
   if (!running) return;
   const ev = vad.process(f, playbackActive() ? 2.5 : 1);
   if (ev.t === 'start') {
     clearTimeout(inputCloseTimer);
-    ev.pre.forEach(queueFrame);
+    if (tailLeft > 0) { tailLeft = 0; queueFrame(f); }   // aynı konuşma devam ediyor
+    else ev.pre.forEach(queueFrame);
     if (active?.ready) setStatus('Konuşma algılandı, çevriliyor…', 'var(--ok)');
   } else if (ev.t === 'speech') queueFrame(f);
   else if (ev.t === 'end') {
-    if (packet.length) { sendAudio(packet); packet = []; }
-    if (active?.ready) { active.ws.send('{"realtimeInput":{"audioStreamEnd":true}}'); setStatus('Dinliyor', 'var(--ok)'); }
-    else backlog = [];
-    clearTimeout(inputCloseTimer);
-    inputCloseTimer = setTimeout(() => { markInputFinished(); render(); }, 2500);
+    queueFrame(f);
+    tailLeft = TAIL_FRAMES;
+  } else if (tailLeft > 0) {
+    queueFrame(f);
+    if (--tailLeft === 0) endUtterance();
   } else if (active?.ready && performance.now() - lastSentAt > 60000) {
     // Sunucu 120 sn sessizlikte oturumu kapatır: ara sıra 100 ms boş ses gönder
     sendAudio(Array.from({ length: PACKET }, () => new Int16Array(FRAME)));
@@ -560,7 +576,7 @@ async function start() {
     else showError('Mikrofon açılamadı: ' + (e.message || e.name));
     setStatus('Hazır'); return;
   }
-  vad.reset(); packet = []; backlog = []; attempt = 0;
+  vad.reset(); packet = []; backlog = []; attempt = 0; tailLeft = 0;
   keepAwake();
   openSession(false);
 }

@@ -66,6 +66,8 @@ final class TranslationEngine {
 
     private static let packetFrames = 5        // 100 ms
     private static let backlogFrames = 150     // 3 sn
+    private static let tailFrames = 125        // 2,5 sn
+    private var tailLeft = 0
     private var packet: [[Int16]] = []
     private var backlog: [[Int16]] = []
 
@@ -102,7 +104,7 @@ final class TranslationEngine {
             state.errorMessage = nil
             state.micNote = nil
             nextId = 1; inputId = -1; outputId = -1
-            vad.reset(); packet = []; backlog = []; attempt = 0
+            vad.reset(); packet = []; backlog = []; attempt = 0; tailLeft = 0
             audio.speakEnabled = cfg.speak
             do {
                 try audio.start(mic: cfg.mic)
@@ -287,26 +289,27 @@ final class TranslationEngine {
         switch ev {
         case .speechStart(let pre):
             inputCloseWork?.cancel()
-            pre.forEach(queueFrame)   // ön kayıt bu çerçeveyi de içerir
+            if tailLeft > 0 {
+                tailLeft = 0          // aynı konuşma devam ediyor; ön kayıt zaten gönderildi
+                queueFrame(f)
+            } else {
+                pre.forEach(queueFrame)   // ön kayıt bu çerçeveyi de içerir
+            }
             if active?.ready == true { setStatus("Konuşma algılandı, çevriliyor…", .ok) }
         case .speech:
             queueFrame(f)
         case .speechEnd:
-            if !packet.isEmpty { active?.sendAudio(packet); packet = [] }
-            if let a = active, a.ready {
-                a.sendAudioStreamEnd()
-                lastSentAt = CACurrentMediaTime()
-                setStatus("Dinliyor", .ok)
-            } else {
-                backlog = []
-            }
-            inputCloseWork?.cancel()
-            let w = DispatchWorkItem { [weak self] in self?.markInputFinished(); self?.publish() }
-            inputCloseWork = w
-            queue.asyncAfter(deadline: .now() + 2.5, execute: w)
+            // Çeviri modeli birkaç saniye geriden gelir: ses erken kesilirse cümlenin sonu
+            // çevrilmeden kalır. Bu yüzden konuşma bittikten sonra 2,5 sn daha ses gönderilir.
+            queueFrame(f)
+            tailLeft = Self.tailFrames
         case .silence:
-            // Sunucu 120 sn sessizlikte oturumu kapatır: ara sıra 100 ms boş ses gönder.
-            if let a = active, a.ready, CACurrentMediaTime() - lastSentAt > 60 {
+            if tailLeft > 0 {
+                queueFrame(f)
+                tailLeft -= 1
+                if tailLeft == 0 { endUtterance() }
+            } else if let a = active, a.ready, CACurrentMediaTime() - lastSentAt > 60 {
+                // Sunucu 120 sn sessizlikte oturumu kapatır: ara sıra 100 ms boş ses gönder.
                 a.sendAudio(Array(repeating: [Int16](repeating: 0, count: AudioIO.frameSamples), count: Self.packetFrames))
                 lastSentAt = CACurrentMediaTime()
             }
@@ -316,6 +319,21 @@ final class TranslationEngine {
             state.level = vad.level
             publish()
         }
+    }
+
+    private func endUtterance() {
+        if !packet.isEmpty { active?.sendAudio(packet); packet = [] }
+        if let a = active, a.ready {
+            a.sendAudioStreamEnd()
+            lastSentAt = CACurrentMediaTime()
+            setStatus("Dinliyor", .ok)
+        } else {
+            backlog = []
+        }
+        inputCloseWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.markInputFinished(); self?.publish() }
+        inputCloseWork = w
+        queue.asyncAfter(deadline: .now() + 2.5, execute: w)
     }
 
     private func queueFrame(_ f: [Int16]) {

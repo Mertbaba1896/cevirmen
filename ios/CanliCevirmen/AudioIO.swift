@@ -74,6 +74,8 @@ final class AudioIO {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         pending.removeAll()
+        held.removeAll()
+        prebuffering = false
         playbackEndsAt = 0
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -196,10 +198,34 @@ final class AudioIO {
                 dst[i] = Float(v) / 32768
             }
         }
-        player.scheduleBuffer(buf, completionHandler: nil)
-        if !player.isPlaying { player.play() }
         let now = CACurrentMediaTime()
+        // Parçalar internetten düzensiz gelir: yeni bir konuşmaya 0,3 sn tamponla başla,
+        // böylece parçalar arasında kesilme olmaz.
+        if now >= playbackEndsAt && !prebuffering {
+            prebuffering = true
+            playbackEndsAt = now + Self.prebufferSeconds
+            queue.asyncAfter(deadline: .now() + Self.prebufferSeconds) { [weak self] in self?.flushPrebuffer() }
+        }
+        if prebuffering {
+            held.append(buf)
+        } else {
+            player.scheduleBuffer(buf, completionHandler: nil)
+            if !player.isPlaying { player.play() }
+        }
         playbackEndsAt = max(now, playbackEndsAt) + Double(n) / 24_000
+    }
+
+    private static let prebufferSeconds = 0.3
+    private var prebuffering = false
+    private var held: [AVAudioPCMBuffer] = []
+
+    private func flushPrebuffer() {
+        prebuffering = false
+        let bufs = held
+        held = []
+        guard running else { return }
+        bufs.forEach { player.scheduleBuffer($0, completionHandler: nil) }
+        if !player.isPlaying { player.play() }
     }
 
     // MARK: - Ses yolu
