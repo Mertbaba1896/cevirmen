@@ -97,7 +97,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
     <div class="small">Ücretsiz anahtarı <b>aistudio.google.com/apikey</b> adresinden alın (kredi kartı gerekmez). Anahtar yalnızca bu telefonun tarayıcısında saklanır.</div>
     <label for="mic">Mikrofon</label>
-    <select id="mic"><option value="">Telefonun mikrofonu (önerilen)</option></select>
+    <select id="mic"><option value="">Telefonun mikrofonu (önerilen)</option><option value="headset">Kulaklığın mikrofonu</option></select>
+    <div class="small" id="micNote"></div>
+    <button type="button" class="tb" id="findMics" style="margin-top:6px">Mikrofonları bul</button>
     <label class="chk"><input type="checkbox" id="speak"> Çeviriyi sesli oku (kulaklık takılıyken)</label>
     <div class="small">Kulaklık yoksa bu kutuyu kapatın: hoparlörden çalan çeviri tekrar mikrofona girer. Kapalıyken çeviriler yalnızca ekranda görünür.</div>
     <div class="small"><b>Gizlilik:</b> Ücretsiz katmanda Google, gönderilen sesi ürünlerini geliştirmek için kullanabilir. Gizli konuşmalarda kullanmayın; karşınızdakine çeviri uygulaması kullandığınızı söyleyin.</div>
@@ -174,15 +176,36 @@ $('saveSet').onclick = () => {
   renderBanner();
   dlg.close();
 };
-async function fillMics() {
-  const sel = $('mic'), cur = store.get('mic', '');
-  try {
-    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId);
-    sel.innerHTML = '<option value="">Telefonun mikrofonu (önerilen)</option>' +
-      devs.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Mikrofon')}</option>`).join('');
-    sel.value = devs.some(d => d.deviceId === cur) ? cur : '';
-  } catch {}
+const BUILTIN_RE = /iphone|ipad|dahili|built-in|internal|yerleşik/i;
+const isVirtual = (d) => d.deviceId === 'default' || d.deviceId === 'communications';
+async function listMics() {
+  return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && !isVirtual(d));
 }
+function micNoteText(v) {
+  return v === '' ? 'Telefonun kendi mikrofonu karşınızdakini en net duyar.'
+    : 'Dikkat: Bluetooth kulaklık mikrofonu açılınca kulaklık "arama" moduna geçer, ses kalitesi düşer. Kulaklık mikrofonları sadece takan kişinin sesini almak için yapıldığından karşınızdakini iyi duymayabilir.';
+}
+async function fillMics(ask) {
+  const sel = $('mic'), cur = store.get('mic', '');
+  let devs = [];
+  try {
+    devs = await listMics();
+    // Tarayıcı, izin verilmeden mikrofon adlarını göstermez: gerekirse kısa süre izin iste.
+    if (ask && !devs.some(d => d.label)) {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach(t => t.stop());
+      devs = await listMics();
+    }
+  } catch {}
+  const named = devs.filter(d => d.label);
+  sel.innerHTML = '<option value="">Telefonun mikrofonu (önerilen)</option><option value="headset">Kulaklığın mikrofonu</option>' +
+    named.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label)}</option>`).join('');
+  sel.value = (cur === '' || cur === 'headset' || named.some(d => d.deviceId === cur)) ? cur : '';
+  $('findMics').style.display = named.length ? 'none' : '';
+  $('micNote').textContent = micNoteText(sel.value);
+}
+$('mic').onchange = () => { $('micNote').textContent = micNoteText($('mic').value); };
+$('findMics').onclick = () => fillMics(true);
 
 // ---------------------------------------------------------------- arayüz durumu
 let running = false;
@@ -311,20 +334,31 @@ const playbackActive = () => ctx && ctx.currentTime < playHead + 0.3;
 async function startAudio() {
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   await ctx.resume();
-  const micId = store.get('mic', '');
+  let micId = store.get('mic', '');
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  if (micId === 'headset') {
+    // Kulaklık mikrofonu: telefonun kendi mikrofonu olmayan ilk mikrofon
+    let devs = [];
+    try {
+      devs = await listMics();
+      if (!devs.some(d => d.label)) { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); devs = await listMics(); }
+    } catch {}
+    const hs = devs.find(d => d.label && !BUILTIN_RE.test(d.label));
+    micId = hs ? hs.deviceId : '';
+    if (!hs) showError('Kulaklık mikrofonu bulunamadı, telefonun mikrofonu kullanılıyor.');
+  }
   if (micId) audio.deviceId = { exact: micId };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio });
   } catch (e) {
-    if (micId && e.name === 'OverconstrainedError') { store.del('mic'); delete audio.deviceId; stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+    if (micId && e.name === 'OverconstrainedError') { if (store.get('mic', '') !== 'headset') store.del('mic'); delete audio.deviceId; stream = await navigator.mediaDevices.getUserMedia({ audio }); }
     else throw e;
   }
   // Kayıtlı seçim yoksa telefonun kendi mikrofonunu tercih et (Bluetooth arama moduna geçmesin)
   if (!micId) {
     try {
-      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
-      const builtIn = devs.find(d => /iphone|ipad|dahili|built-in|internal/i.test(d.label));
+      const devs = await listMics();
+      const builtIn = devs.find(d => BUILTIN_RE.test(d.label));
       const curId = stream.getAudioTracks()[0]?.getSettings().deviceId;
       if (builtIn && builtIn.deviceId && builtIn.deviceId !== curId) {
         stream.getTracks().forEach(t => t.stop());
