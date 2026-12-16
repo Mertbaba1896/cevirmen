@@ -12,6 +12,26 @@ enum MicSource: String, CaseIterable, Identifiable {
     }
 }
 
+enum MicSensitivity: String, CaseIterable, Identifiable {
+    case low, normal, high
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .low: return "Düşük (gürültülü ortam)"
+        case .normal: return "Normal"
+        case .high: return "Yüksek (uzaktaki / kısık ses)"
+        }
+    }
+    /// Mikrofon sesine uygulanan yazılım kazancı.
+    var gain: Double {
+        switch self {
+        case .low: return 1.5
+        case .normal: return 3
+        case .high: return 6
+        }
+    }
+}
+
 /// Basit ayarlar (UserDefaults) + API anahtarı (Keychain, yalnızca bu cihaz).
 enum AppSettings {
     private static let d = UserDefaults.standard
@@ -27,6 +47,10 @@ enum AppSettings {
     static var micSource: MicSource {
         get { MicSource(rawValue: d.string(forKey: "mic") ?? "") ?? .phone }
         set { d.set(newValue.rawValue, forKey: "mic") }
+    }
+    static var sensitivity: MicSensitivity {
+        get { MicSensitivity(rawValue: d.string(forKey: "sens") ?? "") ?? .normal }
+        set { d.set(newValue.rawValue, forKey: "sens") }
     }
     static var speak: Bool {
         get { d.object(forKey: "speak") as? Bool ?? true }

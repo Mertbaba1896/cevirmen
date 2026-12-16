@@ -10,6 +10,7 @@ struct ContentView: View {
                 headsetBanner
                 languagePickers
                 statusLine
+                levelMeter
                 if let err = model.state.errorMessage { errorCard(err) }
                 transcript
                 startButton
@@ -120,6 +121,20 @@ struct ContentView: View {
         }
     }
 
+    private var levelMeter: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.gray.opacity(0.25))
+                Capsule()
+                    .fill(model.state.speaking ? Color.green : Color.gray)
+                    .frame(width: geo.size.width * min(1, model.state.level.squareRoot()))
+                    .animation(.linear(duration: 0.08), value: model.state.level)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityLabel("Mikrofon seviyesi")
+    }
+
     private func errorCard(_ msg: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(msg).font(.subheadline)
@@ -207,6 +222,7 @@ struct SettingsView: View {
     @State private var keyInput = ""
     @State private var mic = AppSettings.micSource
     @State private var speak = AppSettings.speak
+    @State private var sensitivity = AppSettings.sensitivity
 
     var body: some View {
         NavigationStack {
@@ -244,6 +260,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Hassasiyet", selection: $sensitivity) {
+                        ForEach(MicSensitivity.allCases) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("Mikrofon hassasiyeti")
+                } footer: {
+                    Text("Karşınızdakinin sesi algılanmıyorsa \"Yüksek\" seçin. Konuşurken ana ekrandaki çubuk yeşil olmalı.")
+                }
+
+                Section {
                     Toggle("Çeviriyi sesli oku (kulaklıktan)", isOn: $speak)
                 } footer: {
                     Text("Çeviri yalnızca kulaklık takılıyken sesli okunur; hoparlörden çalmaz, böylece kendi sesini tekrar çevirmez.")
@@ -266,6 +292,7 @@ struct SettingsView: View {
                         if !k.isEmpty { AppSettings.saveApiKey(k) }
                         AppSettings.micSource = mic
                         AppSettings.speak = speak
+                        AppSettings.sensitivity = sensitivity
                         model.keyChanged()
                         dismiss()
                     }

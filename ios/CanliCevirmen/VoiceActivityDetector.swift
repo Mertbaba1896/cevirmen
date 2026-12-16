@@ -37,7 +37,7 @@ final class VoiceActivityDetector {
         level = min(1, rms / 6000)
 
         if !isSpeaking {
-            let threshold = max(floor * 3, 250) * factor
+            let threshold = max(floor * 2.5, 150) * factor
             if rms > threshold {
                 above += 1
             } else {
@@ -57,7 +57,7 @@ final class VoiceActivityDetector {
             return .silence
         }
 
-        let threshold = max(floor * 2, 200)
+        let threshold = max(floor * 1.8, 120)
         silentMs = rms < threshold ? silentMs + Self.frameMs : 0
         if silentMs >= Self.hangoverMs {
             isSpeaking = false

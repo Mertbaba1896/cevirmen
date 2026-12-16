@@ -20,6 +20,7 @@ struct EngineState: Equatable {
     var statusKind: StatusKind = .idle
     var entries: [TranscriptEntry] = []
     var level: Double = 0
+    var speaking = false
     var errorMessage: String?
     var errorKeyRelated = false
     var headphones = false
@@ -34,6 +35,7 @@ struct EngineConfig {
     var target: String
     var mic: MicSource
     var speak: Bool
+    var gain: Double = 3
 }
 
 /// Mikrofon → konuşma algılama → Gemini Live → kulaklık.
@@ -68,6 +70,8 @@ final class TranslationEngine {
     private static let backlogFrames = 150     // 3 sn
     private static let tailFrames = 125        // 2,5 sn
     private var tailLeft = 0
+    private var targetGain = 3.0
+    private var gain = 3.0
     private var packet: [[Int16]] = []
     private var backlog: [[Int16]] = []
 
@@ -105,6 +109,7 @@ final class TranslationEngine {
             state.micNote = nil
             nextId = 1; inputId = -1; outputId = -1
             vad.reset(); packet = []; backlog = []; attempt = 0; tailLeft = 0
+            targetGain = cfg.gain; gain = cfg.gain
             audio.speakEnabled = cfg.speak
             do {
                 try audio.start(mic: cfg.mic)
@@ -278,13 +283,29 @@ final class TranslationEngine {
         if state.running { audio.stop() }
         state.running = false
         state.level = 0
+        state.speaking = false
         setStatus(status, .idle)
     }
 
     // MARK: - Ses çerçeveleri
 
-    private func onFrame(_ f: [Int16]) {
+    /// Yazılım kazancı: iPhone mikrofonu uzaktaki konuşmacıyı kısık alır. Ses yükseltilir;
+    /// kırpılma olursa kazanç hemen düşer, sonra yavaşça hedefe döner.
+    private func amplify(_ f: [Int16]) -> [Int16] {
+        var peak = 0
+        for s in f { let a = abs(Int(s)); if a > peak { peak = a } }
+        if Double(peak) * gain > 30_000 {
+            gain = max(1, 30_000 / Double(max(peak, 1)))
+        } else if gain < targetGain {
+            gain = min(targetGain, gain * 1.01)
+        }
+        if gain == 1 { return f }
+        return f.map { s in Int16(max(-32_768, min(32_767, Double(s) * gain))) }
+    }
+
+    private func onFrame(_ raw: [Int16]) {
         guard state.running else { return }
+        let f = amplify(raw)
         let ev = vad.process(f, factor: audio.isPlaybackActive ? 2.5 : 1)
         switch ev {
         case .speechStart(let pre):
@@ -317,6 +338,7 @@ final class TranslationEngine {
         frameCount += 1
         if frameCount % 3 == 0 {
             state.level = vad.level
+            state.speaking = vad.isSpeaking || tailLeft > 0
             publish()
         }
     }

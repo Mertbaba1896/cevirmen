@@ -199,7 +199,7 @@ final class AudioIO {
             }
         }
         let now = CACurrentMediaTime()
-        // Parçalar internetten düzensiz gelir: yeni bir konuşmaya 0,3 sn tamponla başla,
+        // Parçalar internetten düzensiz gelir: yeni bir konuşmaya 0,2 sn tamponla başla,
         // böylece parçalar arasında kesilme olmaz.
         if now >= playbackEndsAt && !prebuffering {
             prebuffering = true
@@ -215,7 +215,7 @@ final class AudioIO {
         playbackEndsAt = max(now, playbackEndsAt) + Double(n) / 24_000
     }
 
-    private static let prebufferSeconds = 0.3
+    private static let prebufferSeconds = 0.2
     private var prebuffering = false
     private var held: [AVAudioPCMBuffer] = []
 

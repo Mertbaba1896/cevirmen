@@ -44,7 +44,8 @@ final class MainViewModel: ObservableObject {
             return
         }
         engine.start(EngineConfig(apiKey: key, source: source, target: target,
-                                  mic: AppSettings.micSource, speak: AppSettings.speak))
+                                  mic: AppSettings.micSource, speak: AppSettings.speak,
+                                  gain: AppSettings.sensitivity.gain))
     }
 
     func stop() { engine.stop() }
