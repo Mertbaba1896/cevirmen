@@ -30,6 +30,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .banner.off{background:var(--warnbg)}
 .banner svg{width:22px;height:22px;flex:none;fill:currentColor}
 .status{display:flex;align-items:center;gap:8px;margin:10px 2px 4px;font-size:15px}
+.meter{height:8px;border-radius:4px;background:rgba(128,128,128,.22);margin:2px 2px 6px;overflow:hidden}
+.meter>div{height:100%;width:0;background:var(--mute);transition:width .08s linear}
+.meter>div.on{background:var(--ok)}
 .dot{width:10px;height:10px;border-radius:5px;background:var(--mute);flex:none}
 .err{background:var(--warnbg);border-radius:14px;padding:12px;margin-top:6px;display:none}
 .err.show{display:block}
@@ -76,6 +79,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
   <div class="banner" id="banner"></div>
   <div class="status"><div class="dot" id="dot"></div><div id="statusText">Hazır</div></div>
+  <div class="meter" title="Mikrofon seviyesi"><div id="meterBar"></div></div>
   <div class="err" id="err"><div id="errText"></div><div class="row"><button class="tb" id="errSettings">Ayarlar</button><button class="tb" id="errOk">Tamam</button></div></div>
 
   <div id="list"><div class="empty" id="empty">Başlat'a basın ve telefonu konuşan kişiye doğru tutun.<br>Çeviriler burada ve kulaklığınızda belirecek.<br><br>Çeviri sürerken ekranı kilitlemeyin.</div></div>
@@ -100,6 +104,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <select id="mic"><option value="">Telefonun mikrofonu (önerilen)</option><option value="headset">Kulaklığın mikrofonu</option></select>
     <div class="small" id="micNote"></div>
     <button type="button" class="tb" id="findMics" style="margin-top:6px">Mikrofonları bul</button>
+    <label for="sens">Mikrofon hassasiyeti</label>
+    <select id="sens"><option value="low">Düşük (gürültülü ortam)</option><option value="normal">Normal</option><option value="high">Yüksek (uzaktaki / kısık ses)</option></select>
+    <div class="small">Karşınızdakinin sesi algılanmıyorsa "Yüksek" seçin. Konuşurken ana ekrandaki çubuk yeşil olmalı.</div>
     <label class="chk"><input type="checkbox" id="speak"> Çeviriyi sesli oku (kulaklık takılıyken)</label>
     <div class="small">Kulaklık yoksa bu kutuyu kapatın: hoparlörden çalan çeviri tekrar mikrofona girer. Kapalıyken çeviriler yalnızca ekranda görünür.</div>
     <div class="small"><b>Gizlilik:</b> Ücretsiz katmanda Google, gönderilen sesi ürünlerini geliştirmek için kullanabilir. Gizli konuşmalarda kullanmayın; karşınızdakine çeviri uygulaması kullandığınızı söyleyin.</div>
@@ -161,6 +168,7 @@ function openSettings() {
   $('key').value = '';
   $('key').placeholder = has ? 'Değiştirmek için yeni anahtar' : 'AIza…';
   $('speak').checked = speakOn;
+  $('sens').value = store.get('sens', 'normal');
   $('delKey').style.display = has ? '' : 'none';
   fillMics();
   dlg.showModal();
@@ -172,6 +180,7 @@ $('saveSet').onclick = () => {
   const k = $('key').value.trim();
   if (k) store.set('key', k);
   speakOn = $('speak').checked; store.set('speak', speakOn ? '1' : '0');
+  store.set('sens', $('sens').value); applySens();
   store.set('mic', $('mic').value);
   renderBanner();
   dlg.close();
@@ -224,7 +233,7 @@ function setRunning(r) {
   $('go').setAttribute('aria-label', r ? 'Durdur' : 'Başlat');
   $('goIcon').innerHTML = r ? '<path d="M6 6h12v12H6z"/>' : '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z"/>';
   srcSel.disabled = dstSel.disabled = r;
-  if (!r) $('ring').style.transform = 'scale(1)';
+  if (!r) { $('ring').style.transform = 'scale(1)'; $('meterBar').style.width = '0'; }
 }
 
 // ---------------------------------------------------------------- metin listesi (orijinal ↔ çeviri)
@@ -292,13 +301,13 @@ const vad = {
     const rms = Math.sqrt(s / f.length);
     this.level = Math.min(1, rms / 6000);
     if (!this.speaking) {
-      const th = Math.max(this.floor * 3, 250) * factor;
+      const th = Math.max(this.floor * 2.5, 150) * factor;
       if (rms > th) this.above++; else { this.above = 0; this.floor = .95 * this.floor + .05 * Math.max(rms, 50); }
       this.pre.push(f); if (this.pre.length > 15) this.pre.shift();
       if (this.above >= 3) { this.speaking = true; this.silentMs = 0; this.above = 0; const p = this.pre; this.pre = []; return { t: 'start', pre: p }; }
       return { t: 'silence' };
     }
-    const th = Math.max(this.floor * 2, 200);
+    const th = Math.max(this.floor * 1.8, 120);
     this.silentMs = rms < th ? this.silentMs + FRAME_MS : 0;
     if (this.silentMs >= 700) { this.speaking = false; this.silentMs = 0; return { t: 'end' }; }
     return { t: 'speech' };
@@ -392,8 +401,8 @@ function playPcm24(b64) {
   const buf = ctx.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
   const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
   // Ses parçaları internetten düzensiz aralıklarla gelir. Yeni bir konuşmaya (ya da araya giren
-  // bir boşluğa) 0,3 sn tampon ile başla, böylece parçalar arasında kesilme olmaz.
-  const t = playHead > ctx.currentTime + 0.02 ? playHead : ctx.currentTime + 0.3;
+  // bir boşluğa) 0,2 sn tampon ile başla, böylece parçalar arasında kesilme olmaz.
+  const t = playHead > ctx.currentTime + 0.02 ? playHead : ctx.currentTime + 0.2;
   s.start(t); playHead = t + buf.duration;
   sources.add(s); s.onended = () => sources.delete(s);
 }
@@ -526,8 +535,25 @@ function endUtterance() {
   clearTimeout(inputCloseTimer);
   inputCloseTimer = setTimeout(() => { markInputFinished(); render(); }, 2500);
 }
-function onFrame(f) {
+// Yazılım kazancı: iPhone mikrofonu uzaktaki konuşmacıyı kısık alır. Ses yükseltilir;
+// kırpılma olursa kazanç otomatik düşer, sonra yavaşça hedefe döner.
+const SENS_GAIN = { low: 1.5, normal: 3, high: 6 };
+let targetGain = 3, gain = 3;
+function applySens() { targetGain = SENS_GAIN[store.get('sens', 'normal')] || 3; gain = targetGain; }
+applySens();
+function amplify(f) {
+  let peak = 0;
+  for (let i = 0; i < f.length; i++) { const a = Math.abs(f[i]); if (a > peak) peak = a; }
+  if (peak * gain > 30000) gain = Math.max(1, 30000 / Math.max(peak, 1));
+  else if (gain < targetGain) gain = Math.min(targetGain, gain * 1.01);
+  if (gain === 1) return f;
+  const out = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) { const v = f[i] * gain; out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+  return out;
+}
+function onFrame(raw) {
   if (!running) return;
+  const f = amplify(raw);
   const ev = vad.process(f, playbackActive() ? 2.5 : 1);
   if (ev.t === 'start') {
     clearTimeout(inputCloseTimer);
@@ -545,7 +571,12 @@ function onFrame(f) {
     // Sunucu 120 sn sessizlikte oturumu kapatır: ara sıra 100 ms boş ses gönder
     sendAudio(Array.from({ length: PACKET }, () => new Int16Array(FRAME)));
   }
-  if (++frameCount % 3 === 0) $('ring').style.transform = `scale(${1 + vad.level * 0.35})`;
+  if (++frameCount % 3 === 0) {
+    $('ring').style.transform = `scale(${1 + vad.level * 0.35})`;
+    const mb = $('meterBar');
+    mb.style.width = Math.round(Math.min(1, Math.sqrt(vad.level)) * 100) + '%';
+    mb.classList.toggle('on', vad.speaking || tailLeft > 0);
+  }
 }
 
 // ---------------------------------------------------------------- ekranı açık tut
