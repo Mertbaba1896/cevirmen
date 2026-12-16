@@ -4,7 +4,7 @@ import { buildEditorUserMessage, buildReviewerUserMessage, DEFAULT_EFFORT, EDITO
 import { EDIT_RESULT_JSON_SCHEMA, EditResultSchema, REVIEWER_JSON_SCHEMA, ReviewerResultSchema, type ReviewerResult } from "./ai/schemas";
 import { config } from "./config";
 import { errorFields, log } from "./logger";
-import type { EditingProfile, ModeId } from "./options";
+import { MODES, type EditingProfile, type ModeId } from "./options";
 import { ruleChecks, verdictFor } from "./qa/checks";
 import { getDocument, insertRun, insertVersion, snapshotSource } from "./repo";
 import { analyzeText } from "./text/analyze";
@@ -111,7 +111,7 @@ export async function runEdit(input: EditInput, emit: (e: EditStreamEvent) => vo
     durationMs: Date.now() - started,
   });
   // Keep the unreviewed model output as its own immutable version for later comparison.
-  insertVersion(doc.id, "edited", editedText, `Claude output (${input.mode})`, run.id);
+  insertVersion(doc.id, "edited", editedText, `Claude output — ${MODES.find((m) => m.id === input.mode)?.label ?? input.mode}`, run.id);
   log.info("edit.completed", { requestId, documentId: doc.id, runId: run.id, mode: input.mode, verdict: qa.verdict, ms: Date.now() - started });
   return run;
 }

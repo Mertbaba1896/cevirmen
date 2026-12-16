@@ -26,7 +26,7 @@ export const config = {
     return bool("SCHOLARIS_SERVER_FALLBACKS", true);
   },
   get dbPath() {
-    return path.resolve(process.env.SCHOLARIS_DB_PATH?.trim() || "./data/scholaris.db");
+    return path.resolve(/*turbopackIgnore: true*/ process.env.SCHOLARIS_DB_PATH?.trim() || "./data/scholaris.db");
   },
   get maxChars() {
     return int("SCHOLARIS_MAX_CHARS", 60000, 1000, 200000);

@@ -32,7 +32,7 @@ export const UpdateDocumentSchema = z
 
 export const CreateVersionSchema = z.object({
   text: TextSchema,
-  kind: z.enum(["manual", "merged"]),
+  kind: z.enum(["manual", "merged", "import"]),
   label: z.string().trim().max(200).optional(),
   runId: z.string().uuid().optional(),
 });

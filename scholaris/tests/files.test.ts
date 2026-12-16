@@ -60,3 +60,9 @@ describe("upload validation", () => {
     expect(htmlToText("<h2>Title</h2><p>One &amp; two<br/>line</p><ul><li>Item</li></ul>")).toBe("## Title\n\nOne & two\nline\n\n- Item");
   });
 });
+
+describe("download names", () => {
+  it("gives a readable ASCII fallback next to the UTF-8 name", () => {
+    expect(contentDisposition("Çalışma – Größe", "docx")).toMatch(/^attachment; filename="Calisma - Groesse\.docx"; filename\*=UTF-8''/);
+  });
+});

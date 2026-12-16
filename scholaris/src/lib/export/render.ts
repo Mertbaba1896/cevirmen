@@ -82,6 +82,16 @@ export async function renderPdf(title: string, text: string): Promise<Buffer> {
 
 export function contentDisposition(title: string, ext: string): string {
   const base = title.trim() || "document";
-  const ascii = base.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/["\\/:*?<>|]+/g, "").trim() || "document";
+  const ascii =
+    base
+      .replace(/[ıİ]/g, (c) => (c === "ı" ? "i" : "I"))
+      .replace(/ß/g, "ss")
+      .replace(/[äÄöÖüÜ]/g, (c) => ({ ä: "ae", Ä: "Ae", ö: "oe", Ö: "Oe", ü: "ue", Ü: "Ue" })[c] ?? c)
+      .replace(/[–—]/g, "-")
+      .normalize("NFKD")
+      .replace(/[^\x20-\x7e]/g, "")
+      .replace(/["\\/:*?<>|]+/g, "")
+      .replace(/\s+/g, " ")
+      .trim() || "document";
   return `attachment; filename="${ascii}.${ext}"; filename*=UTF-8''${encodeURIComponent(base)}.${ext}`;
 }
