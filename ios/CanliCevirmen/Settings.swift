@@ -32,6 +32,28 @@ enum MicSensitivity: String, CaseIterable, Identifiable {
     }
 }
 
+/// Çeviriyi okuyan hazır sesler ("" = konuşanın kendi sesini taklit et).
+struct VoiceOption: Identifiable, Hashable {
+    let name: String
+    let title: String
+    var id: String { name }
+    init(_ name: String, _ title: String) { self.name = name; self.title = title }
+}
+
+enum Voices {
+    static let all: [VoiceOption] = [
+        VoiceOption("", "Konuşanın kendi sesi (taklit)"),
+        VoiceOption("Kore", "Kore — kadın, net"),
+        VoiceOption("Aoede", "Aoede — kadın, yumuşak"),
+        VoiceOption("Leda", "Leda — kadın, genç"),
+        VoiceOption("Zephyr", "Zephyr — kadın, canlı"),
+        VoiceOption("Charon", "Charon — erkek, sakin"),
+        VoiceOption("Orus", "Orus — erkek, tok"),
+        VoiceOption("Puck", "Puck — erkek, neşeli"),
+        VoiceOption("Fenrir", "Fenrir — erkek, enerjik"),
+    ]
+}
+
 /// Basit ayarlar (UserDefaults) + API anahtarı (Keychain, yalnızca bu cihaz).
 enum AppSettings {
     private static let d = UserDefaults.standard
@@ -51,6 +73,10 @@ enum AppSettings {
     static var sensitivity: MicSensitivity {
         get { MicSensitivity(rawValue: d.string(forKey: "sens") ?? "") ?? .normal }
         set { d.set(newValue.rawValue, forKey: "sens") }
+    }
+    static var voice: String {
+        get { d.string(forKey: "voice") ?? "Kore" }
+        set { d.set(newValue, forKey: "voice") }
     }
     static var speak: Bool {
         get { d.object(forKey: "speak") as? Bool ?? true }

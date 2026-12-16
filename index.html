@@ -104,6 +104,19 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <select id="mic"><option value="">Telefonun mikrofonu (önerilen)</option><option value="headset">Kulaklığın mikrofonu</option></select>
     <div class="small" id="micNote"></div>
     <button type="button" class="tb" id="findMics" style="margin-top:6px">Mikrofonları bul</button>
+    <label for="voice">Çeviriyi okuyan ses</label>
+    <select id="voice">
+      <option value="">Konuşanın kendi sesi (taklit)</option>
+      <option value="Kore">Kore — kadın, net</option>
+      <option value="Aoede">Aoede — kadın, yumuşak</option>
+      <option value="Leda">Leda — kadın, genç</option>
+      <option value="Zephyr">Zephyr — kadın, canlı</option>
+      <option value="Charon">Charon — erkek, sakin</option>
+      <option value="Orus">Orus — erkek, tok</option>
+      <option value="Puck">Puck — erkek, neşeli</option>
+      <option value="Fenrir">Fenrir — erkek, enerjik</option>
+    </select>
+    <div class="small">"Konuşanın kendi sesi" karşınızdakinin sesini taklit eder; mikrofon kısık ya da gürültülüyse ses bozuk çıkabilir. Sabit bir ses daha temiz duyulur. Değişiklik bir sonraki Başlat'ta geçerli olur.</div>
     <label for="sens">Mikrofon hassasiyeti</label>
     <select id="sens"><option value="low">Düşük (gürültülü ortam)</option><option value="normal">Normal</option><option value="high">Yüksek (uzaktaki / kısık ses)</option></select>
     <div class="small">Karşınızdakinin sesi algılanmıyorsa "Yüksek" seçin. Konuşurken ana ekrandaki çubuk yeşil olmalı.</div>
@@ -169,6 +182,7 @@ function openSettings() {
   $('key').placeholder = has ? 'Değiştirmek için yeni anahtar' : 'AIza…';
   $('speak').checked = speakOn;
   $('sens').value = store.get('sens', 'normal');
+  $('voice').value = store.get('voice', 'Kore');
   $('delKey').style.display = has ? '' : 'none';
   fillMics();
   dlg.showModal();
@@ -181,6 +195,7 @@ $('saveSet').onclick = () => {
   if (k) store.set('key', k);
   speakOn = $('speak').checked; store.set('speak', speakOn ? '1' : '0');
   store.set('sens', $('sens').value); applySens();
+  store.set('voice', $('voice').value); voiceFailed = false;
   store.set('mic', $('mic').value);
   renderBanner();
   dlg.close();
@@ -433,7 +448,8 @@ function openSession(asReplacement) {
   if (!asReplacement) setStatus('Bağlanıyor…', 'var(--warn)');
   const ws = new WebSocket(wsUrl(key));
   ws.binaryType = 'arraybuffer';
-  const sess = { ws, ready: false, closedByUs: false };
+  const voice = voiceFailed ? '' : store.get('voice', 'Kore');
+  const sess = { ws, ready: false, closedByUs: false, voice };
   if (asReplacement) replacement = sess; else active = sess;
   const src = srcSel.value, dst = dstSel.value;
   ws.onopen = () => {
@@ -442,6 +458,7 @@ function openSession(asReplacement) {
       inputAudioTranscription: {}, outputAudioTranscription: {},
       generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: dst, echoTargetLanguage: false } },
     };
+    if (voice) setup.generationConfig.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } };
     if (src !== AUTO) setup.systemInstruction = { parts: [{ text: `The speaker is talking in ${byCode(src)?.[2] ?? src} in a face-to-face conversation. Translate what they say into natural, conversational ${byCode(dst)?.[2] ?? dst}.` }] };
     ws.send(JSON.stringify({ setup }));
   };
@@ -482,9 +499,19 @@ function classify(code, reason) {
   return { msg: 'Bağlantı koptu' + (reason ? ': ' + reason : '') };
 }
 
+let voiceFailed = false;
 function onClosed(sess, code, reason) {
   sess.ready = false;
   if (sess.closedByUs || !running) return;
+  // Seçilen ses kabul edilmezse konuşanın kendi sesiyle devam et
+  if (sess.voice && !sess.ready && /voice|speech_?config/i.test(reason)) {
+    voiceFailed = true;
+    showError('Seçilen ses kullanılamadı, konuşanın kendi sesine geçildi. (' + reason + ')');
+    if (sess === replacement) replacement = null;
+    if (sess === active) active = null;
+    if (!active) openSession(false); else openSession(true);
+    return;
+  }
   const f = classify(code, reason);
   if (sess === replacement) {
     replacement = null;

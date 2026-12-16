@@ -36,6 +36,7 @@ struct EngineConfig {
     var mic: MicSource
     var speak: Bool
     var gain: Double = 3
+    var voice: String = ""
 }
 
 /// Mikrofon → konuşma algılama → Gemini Live → kulaklık.
@@ -72,6 +73,7 @@ final class TranslationEngine {
     private var tailLeft = 0
     private var targetGain = 3.0
     private var gain = 3.0
+    private var voiceFailed = false
     private var packet: [[Int16]] = []
     private var backlog: [[Int16]] = []
 
@@ -109,7 +111,7 @@ final class TranslationEngine {
             state.micNote = nil
             nextId = 1; inputId = -1; outputId = -1
             vad.reset(); packet = []; backlog = []; attempt = 0; tailLeft = 0
-            targetGain = cfg.gain; gain = cfg.gain
+            targetGain = cfg.gain; gain = cfg.gain; voiceFailed = false
             audio.speakEnabled = cfg.speak
             do {
                 try audio.start(mic: cfg.mic)
@@ -145,7 +147,8 @@ final class TranslationEngine {
             return
         }
         if !asReplacement { setStatus(attempt == 0 ? "Bağlanıyor…" : state.statusText, .working) }
-        let s = LiveSession(apiKey: cfg.apiKey, source: cfg.source, target: cfg.target, queue: opQueue)
+        let s = LiveSession(apiKey: cfg.apiKey, source: cfg.source, target: cfg.target,
+                            voice: voiceFailed ? "" : cfg.voice, queue: opQueue)
         s.onReady = { [weak self] s in self?.onReady(s) }
         s.onMessage = { [weak self] s, m in self?.onMessage(s, m) }
         s.onClose = { [weak self] s, c, r in self?.onClosed(s, c, r) }
@@ -215,6 +218,16 @@ final class TranslationEngine {
 
     private func onClosed(_ s: LiveSession, _ code: Int, _ reason: String) {
         if s.closedByUs || !state.running { return }
+        // Seçilen ses kabul edilmezse konuşanın kendi sesiyle devam et.
+        if !s.voice.isEmpty, reason.range(of: "voice|speech_?config", options: [.regularExpression, .caseInsensitive]) != nil {
+            voiceFailed = true
+            state.errorMessage = "Seçilen ses kullanılamadı, konuşanın kendi sesine geçildi. (\(reason))"
+            state.errorKeyRelated = false
+            if s === replacement { replacement = nil }
+            if s === active { active = nil }
+            openSession(asReplacement: active != nil)
+            return
+        }
         let info = classify(code, reason)
         if s === replacement {
             replacement = nil

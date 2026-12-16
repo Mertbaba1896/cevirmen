@@ -223,6 +223,7 @@ struct SettingsView: View {
     @State private var mic = AppSettings.micSource
     @State private var speak = AppSettings.speak
     @State private var sensitivity = AppSettings.sensitivity
+    @State private var voice = AppSettings.voice
 
     var body: some View {
         NavigationStack {
@@ -260,6 +261,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Ses", selection: $voice) {
+                        ForEach(Voices.all) { Text($0.title).tag($0.name) }
+                    }
+                } header: {
+                    Text("Çeviriyi okuyan ses")
+                } footer: {
+                    Text("\"Konuşanın kendi sesi\" karşınızdakinin sesini taklit eder; mikrofon kısık ya da gürültülüyse ses bozuk çıkabilir. Sabit bir ses daha temiz duyulur. Değişiklik bir sonraki Başlat'ta geçerli olur.")
+                }
+
+                Section {
                     Picker("Hassasiyet", selection: $sensitivity) {
                         ForEach(MicSensitivity.allCases) { Text($0.title).tag($0) }
                     }
@@ -293,6 +304,7 @@ struct SettingsView: View {
                         AppSettings.micSource = mic
                         AppSettings.speak = speak
                         AppSettings.sensitivity = sensitivity
+                        AppSettings.voice = voice
                         model.keyChanged()
                         dismiss()
                     }

@@ -18,8 +18,11 @@ final class LiveSession: NSObject, URLSessionWebSocketDelegate {
     var onMessage: ((LiveSession, [String: Any]) -> Void)?
     var onClose: ((LiveSession, Int, String) -> Void)?
 
-    init(apiKey: String, source: String, target: String, queue: OperationQueue) {
-        setupMessage = Self.buildSetup(source: source, target: target)
+    let voice: String
+
+    init(apiKey: String, source: String, target: String, voice: String, queue: OperationQueue) {
+        self.voice = voice
+        setupMessage = Self.buildSetup(source: source, target: target, voice: voice)
         super.init()
         var comps = URLComponents(string: Self.endpoint)!
         comps.queryItems = [URLQueryItem(name: "key", value: apiKey)]
@@ -31,15 +34,19 @@ final class LiveSession: NSObject, URLSessionWebSocketDelegate {
         task.maximumMessageSize = 16 * 1024 * 1024
     }
 
-    static func buildSetup(source: String, target: String) -> String {
+    static func buildSetup(source: String, target: String, voice: String) -> String {
+        var generation: [String: Any] = [
+            "responseModalities": ["AUDIO"],
+            "translationConfig": ["targetLanguageCode": target, "echoTargetLanguage": false],
+        ]
+        if !voice.isEmpty {
+            generation["speechConfig"] = ["voiceConfig": ["prebuiltVoiceConfig": ["voiceName": voice]]]
+        }
         var setup: [String: Any] = [
             "model": "models/\(model)",
             "inputAudioTranscription": [String: Any](),
             "outputAudioTranscription": [String: Any](),
-            "generationConfig": [
-                "responseModalities": ["AUDIO"],
-                "translationConfig": ["targetLanguageCode": target, "echoTargetLanguage": false],
-            ] as [String: Any],
+            "generationConfig": generation,
         ]
         if source != Languages.auto {
             let src = Languages.byCode(source)?.nameEn ?? source
